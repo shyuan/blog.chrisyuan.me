@@ -9,7 +9,7 @@ tags:
 description: "比較 SSH key 的五種演算法（DSA、ECDSA、Ed25519、RSA、RSA1），整理 OpenSSH 8.8 棄用 ssh-rsa、10.0 移除 DSA，以及 10.6 的後量子簽章 mldsa44-ed25519。"
 ---
 
-在 [ssh-keygen](https://www.ssh.com/ssh/keygen/) 的 [man page](https://linux.die.net/man/1/ssh-keygen) 說明中有一個 `-t` 參數，可以設定要產生的 SSH key type。一般用途直接選 **Ed25519**；需要相容舊系統才用 RSA 4,096 bits；DSA 已在 OpenSSH 10.0 移除。
+在 [ssh-keygen](https://www.ssh.com/ssh/keygen/) 的 [man page](https://linux.die.net/man/1/ssh-keygen) 說明中有一個 `-t` 參數，可以設定要產生的 SSH key type。目前一般用途選 **Ed25519**；需要相容舊系統才用 RSA 4,096 bits；DSA 已在 OpenSSH 10.0 移除。但單獨使用 Ed25519 不會是長期答案：它和 RSA、ECDSA 一樣擋不住量子電腦，OpenSSH 10.6 已開始提供與它混合使用的後量子簽章。
 
 本文比較各種演算法的安全性與適用情境，整理 OpenSSH 近年的重要變化，包括 8.8 棄用 `ssh-rsa` 簽章、後量子金鑰交換，以及 10.6 起可用的後量子簽章金鑰。文末也說明如何檢查手上現有 key 的演算法與長度。
 
@@ -23,27 +23,9 @@ OpenSSH 10.6 的 `ssh-keygen -t` 可用的 key type 如下：
 ecdsa | ecdsa-sk | ed25519 | ed25519-sk | mldsa44-ed25519 | rsa
 ```
 
-`dsa` 與 `rsa1` 已不在清單內，指定 `-t dsa` 會得到 `unknown key type dsa`。以下先依序說明 DSA、ECDSA、Ed25519、RSA 與 RSA1，FIDO 硬體金鑰（`-sk`）與後量子的 `mldsa44-ed25519` 留待後文〈近年重要變化〉說明。
+`dsa` 與 `rsa1` 已不在清單內，指定 `-t dsa` 會得到 `unknown key type dsa`。以下依建議程度排序：先是仍在使用的 Ed25519、硬體金鑰版本、後量子的 `mldsa44-ed25519`、RSA 與 ECDSA，最後是已停用的 DSA 與 RSA1。
 
-### DSA
-
-已被認為是不安全的演算法，不再建議使用。**OpenSSH 7.0（2015）起預設停用，10.0（2025 年 4 月）則完全移除 DSA 簽章演算法**。
-
-參考：[Digital Signature Algorithm](https://en.wikipedia.org/wiki/Digital_Signature_Algorithm)
-
-### ECDSA
-
-在 OpenSSH 5.7 開始支援，有 256、384、521 bits 三種 key 長度可以選擇，指定其他長度會報錯。
-
-**安全疑慮：**
-
-- ECDSA 使用的橢圓曲線由 [NIST](https://www.nist.gov/) 選定，有被 [NSA](https://www.nsa.gov/) 植入後門的疑慮
-- 規格複雜，技術上不容易被正確完整實作
-- 上述疑慮在 [libssh curve25519 introduction](https://git.libssh.org/projects/libssh.git/tree/doc/curve25519-sha256@libssh.org.txt#n4) 中有詳細說明
-
-參考：[Elliptic Curve Digital Signature Algorithm](https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm)
-
-### Ed25519（推薦）
+### Ed25519（目前推薦）
 
 使用 [SHA-512](https://en.wikipedia.org/wiki/SHA-2) 的 [EdDSA](https://en.wikipedia.org/wiki/EdDSA) 簽章方案，選用 [Curve25519](https://en.wikipedia.org/wiki/Curve25519) 橢圓曲線。在 OpenSSH 6.5（2014）後支援。
 
@@ -57,7 +39,17 @@ ecdsa | ecdsa-sk | ed25519 | ed25519-sk | mldsa44-ed25519 | rsa
 
 **唯一限制**是在極舊的 SSH client/server 上可能不支援。但截至目前，主流平台（GitHub、GitLab、各大雲端服務）皆已全面支援。
 
+**注意：「推薦」有時效。** Ed25519 基於橢圓曲線，和 RSA、ECDSA 一樣會被 Shor 演算法破解。在後量子簽章普及之前它仍是最佳的單一選擇，但之後的建議會變成與後量子簽章並存，詳見〈KEX 與簽章：Ed25519 現在還能用嗎？〉。
+
 參考：[Ed25519: high-speed high-security signatures](https://ed25519.cr.yp.to/)
+
+### Ed25519-SK、ECDSA-SK
+
+OpenSSH 8.2（2020）起支援的 FIDO/U2F 硬體安全金鑰版本（`ed25519-sk`、`ecdsa-sk`），私鑰綁定在 YubiKey 等實體裝置上，使用時必須觸碰確認。優先選 `ed25519-sk`；`ecdsa-sk` 只在裝置不支援 Ed25519 時才考慮。詳見〈近年重要變化〉的 OpenSSH 8.2。
+
+### mldsa44-ed25519（後量子，過渡期）
+
+OpenSSH 10.6（2026 年 10 月）起可用的混合式簽章，結合 ML-DSA-44 與 Ed25519，用來防禦未來量子電腦對簽章的威脅。需要 client 與 server 兩端都是 10.6 以上，也不支援 FIDO 硬體金鑰。建議與 Ed25519 並存，不要取代。詳見〈近年重要變化〉的 OpenSSH 10.4 / 10.6。
 
 ### RSA
 
@@ -72,7 +64,25 @@ SSH 協定 version 2 使用的 RSA 演算法，相容性最佳，曾長期是 ss
 
 參考：[RSA cryptosystem](https://en.wikipedia.org/wiki/RSA_%28cryptosystem%29)
 
-### RSA1
+### ECDSA
+
+在 OpenSSH 5.7 開始支援，有 256、384、521 bits 三種 key 長度可以選擇，指定其他長度會報錯。
+
+**安全疑慮：**
+
+- ECDSA 使用的橢圓曲線由 [NIST](https://www.nist.gov/) 選定，有被 [NSA](https://www.nsa.gov/) 植入後門的疑慮
+- 規格複雜，技術上不容易被正確完整實作
+- 上述疑慮在 [libssh curve25519 introduction](https://git.libssh.org/projects/libssh.git/tree/doc/curve25519-sha256@libssh.org.txt#n4) 中有詳細說明
+
+參考：[Elliptic Curve Digital Signature Algorithm](https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm)
+
+### DSA（已停用）
+
+已被認為是不安全的演算法，不再建議使用。**OpenSSH 7.0（2015）起預設停用，10.0（2025 年 4 月）則完全移除 DSA 簽章演算法**。
+
+參考：[Digital Signature Algorithm](https://en.wikipedia.org/wiki/Digital_Signature_Algorithm)
+
+### RSA1（已停用）
 
 SSH 協定 version 1 專用，僅在極老舊的系統上才會使用。**OpenSSH 7.6（2017）已完全移除 SSH v1 支援**，現在已無使用場景。
 
@@ -83,6 +93,7 @@ SSH 協定 version 1 專用，僅在極老舊的系統上才會使用。**OpenSS
 - **RSA**：基於大整數質因數分解的困難度，詳見 [practical difficulty](https://en.wikipedia.org/wiki/Integer_factorization#Difficulty_and_complexity)
 - **DSA**：基於有限域上的離散對數問題
 - **ECDSA、Ed25519**：基於橢圓曲線上的離散對數問題
+- **ML-DSA**：基於格（lattice）問題，`mldsa44-ed25519` 同時包含 Ed25519，因此兩種數學問題都要被攻破才會失效
 
 量子電腦方面，RSA、ECDSA、Ed25519 都會被 Shor 演算法破解，後量子（PQC）簽章就是為了這個問題而設計。
 
@@ -197,15 +208,15 @@ ssh-keygen -t mldsa44-ed25519 -C "your_email@example.com"
 
 ## 如何選擇
 
-### 一般用途（推薦）
+### 一般用途（目前推薦）
 
-直接選用 **Ed25519**，安全、快速、key 短：
+選用 **Ed25519**，安全、快速、key 短：
 
 ```bash
 ssh-keygen -t ed25519 -C "your_email@example.com"
 ```
 
-[GitHub](https://github.com/)、[GitLab](https://gitlab.com/) 及所有主流雲端服務皆已支援。
+[GitHub](https://github.com/)、[GitLab](https://gitlab.com/) 及所有主流雲端服務皆已支援。這是目前的建議，等兩端都支援後量子簽章時，請改看下一節。
 
 ### 前瞻與過渡期
 
@@ -237,7 +248,7 @@ ssh-keygen -t ed25519-sk -C "your_email@example.com"
 
 | 演算法              | 推薦程度             | Key 長度              | 支援版本                     | 備註                      |
 | ------------------- | -------------------- | --------------------- | ---------------------------- | ------------------------- |
-| Ed25519             | 最推薦               | 256 bits（固定）      | OpenSSH 6.5+                 | 安全、快速、key 短        |
+| Ed25519             | 目前最推薦           | 256 bits（固定）      | OpenSSH 6.5+                 | 安全、快速、key 短        |
 | RSA                 | 次選                 | 3,072-4,096 bits      | 全版本                       | 相容性最佳                |
 | ECDSA               | 不建議               | 256/384/521 bits      | OpenSSH 5.7+                 | NIST 曲線有疑慮           |
 | Ed25519-SK          | 高安全               | 256 bits（固定）      | OpenSSH 8.2+                 | 需硬體金鑰                |
