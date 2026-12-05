@@ -9,9 +9,9 @@ tags:
 description: "比較 SSH key 的五種演算法（DSA、ECDSA、Ed25519、RSA、RSA1），整理 OpenSSH 8.8 棄用 ssh-rsa、10.0 移除 DSA，以及 10.6 的後量子簽章 mldsa44-ed25519。"
 ---
 
-在 [ssh-keygen](https://www.ssh.com/ssh/keygen/) 的 [man page](https://linux.die.net/man/1/ssh-keygen) 說明中有一個 `-t` 參數，可以設定要產生的 SSH key type。目前一般用途選 **Ed25519**；需要相容舊系統才用 RSA 4,096 bits；DSA 已在 OpenSSH 10.0 移除。但單獨使用 Ed25519 不會是長期答案：它和 RSA、ECDSA 一樣擋不住量子電腦，OpenSSH 10.6 已開始提供與它混合使用的後量子簽章。
+在 [ssh-keygen](https://www.ssh.com/ssh/keygen/) 的 [man page](https://man.openbsd.org/ssh-keygen.1) 說明中有一個 `-t` 參數，可以設定要產生的 SSH key type。目前一般用途選 **Ed25519**；需要相容舊系統才用 RSA 4,096 bits；DSA 已在 OpenSSH 10.0 移除。但單獨使用 Ed25519 不會是長期答案：它和 RSA、ECDSA 一樣擋不住[量子電腦](https://en.wikipedia.org/wiki/Quantum_computing)，OpenSSH 10.6 已開始提供與它混合使用的[後量子簽章](#mldsa44-ed25519後量子過渡期)。
 
-本文比較各種演算法的安全性與適用情境，整理 OpenSSH 近年的重要變化，包括 8.8 棄用 `ssh-rsa` 簽章、後量子金鑰交換，以及 10.6 起可用的後量子簽章金鑰。文末也說明如何檢查手上現有 key 的演算法與長度。
+本文比較各種演算法的安全性與適用情境，整理 [OpenSSH](https://www.openssh.com/) 近年的[重要變化](#近年重要變化)，包括 [8.8 棄用 `ssh-rsa` 簽章](#openssh-88--棄用-ssh-rsa-簽章2021)、[後量子金鑰交換](#openssh-90-至-101--後量子金鑰交換2022-至-2025)，以及 10.6 起可用的[後量子簽章金鑰](#openssh-104--106--後量子簽章金鑰2026)。文末也說明如何[檢查手上現有 key](#檢查現有的-key) 的演算法與長度。
 
 ## Table of contents
 
@@ -23,11 +23,11 @@ OpenSSH 10.6 的 `ssh-keygen -t` 可用的 key type 如下：
 ecdsa | ecdsa-sk | ed25519 | ed25519-sk | mldsa44-ed25519 | rsa
 ```
 
-`dsa` 與 `rsa1` 已不在清單內，指定 `-t dsa` 會得到 `unknown key type dsa`。以下依建議程度排序：先是仍在使用的 Ed25519、硬體金鑰版本、後量子的 `mldsa44-ed25519`、RSA 與 ECDSA，最後是已停用的 DSA 與 RSA1。
+`dsa` 與 `rsa1` 已不在清單內，指定 `-t dsa` 會得到 `unknown key type dsa`。以下依建議程度排序：先是仍在使用的 [Ed25519](#ed25519目前推薦)、[硬體金鑰版本](#ed25519-skecdsa-sk)、後量子的 [`mldsa44-ed25519`](#mldsa44-ed25519後量子過渡期)、[RSA](#rsa) 與 [ECDSA](#ecdsa)，最後是已停用的 [DSA](#dsa已停用) 與 [RSA1](#rsa1已停用)。
 
 ### Ed25519（目前推薦）
 
-使用 [SHA-512](https://en.wikipedia.org/wiki/SHA-2) 的 [EdDSA](https://en.wikipedia.org/wiki/EdDSA) 簽章方案，選用 [Curve25519](https://en.wikipedia.org/wiki/Curve25519) 橢圓曲線。在 OpenSSH 6.5（2014）後支援。
+使用 [SHA-512](https://en.wikipedia.org/wiki/SHA-2) 的 [EdDSA](https://en.wikipedia.org/wiki/EdDSA) 簽章方案，選用 [Curve25519](https://en.wikipedia.org/wiki/Curve25519) 橢圓曲線。在 [OpenSSH 6.5](https://www.openssh.com/txt/release-6.5)（2014）後支援。
 
 **優勢：**
 
@@ -39,17 +39,17 @@ ecdsa | ecdsa-sk | ed25519 | ed25519-sk | mldsa44-ed25519 | rsa
 
 **唯一限制**是在極舊的 SSH client/server 上可能不支援。但截至目前，主流平台（GitHub、GitLab、各大雲端服務）皆已全面支援。
 
-**注意：「推薦」有時效。** Ed25519 基於橢圓曲線，和 RSA、ECDSA 一樣會被 Shor 演算法破解。在後量子簽章普及之前它仍是最佳的單一選擇，但之後的建議會變成與後量子簽章並存，詳見〈KEX 與簽章：Ed25519 現在還能用嗎？〉。
+**注意：「推薦」有時效。** Ed25519 基於橢圓曲線，和 RSA、ECDSA 一樣會被 [Shor 演算法](https://en.wikipedia.org/wiki/Shor%27s_algorithm)破解。在後量子簽章普及之前它仍是最佳的單一選擇，但之後的建議會變成與後量子簽章並存，詳見〈[KEX 與簽章：Ed25519 現在還能用嗎？](#kex-與簽章ed25519-現在還能用嗎)〉。
 
 參考：[Ed25519: high-speed high-security signatures](https://ed25519.cr.yp.to/)
 
 ### Ed25519-SK、ECDSA-SK
 
-OpenSSH 8.2（2020）起支援的 FIDO/U2F 硬體安全金鑰版本（`ed25519-sk`、`ecdsa-sk`），私鑰綁定在 YubiKey 等實體裝置上，使用時必須觸碰確認。優先選 `ed25519-sk`；`ecdsa-sk` 只在裝置不支援 Ed25519 時才考慮。詳見〈近年重要變化〉的 OpenSSH 8.2。
+OpenSSH 8.2（2020）起支援的 [FIDO](https://en.wikipedia.org/wiki/FIDO2)/[U2F](https://en.wikipedia.org/wiki/Universal_2nd_Factor) 硬體安全金鑰版本（`ed25519-sk`、`ecdsa-sk`），私鑰綁定在 [YubiKey](https://www.yubico.com/) 等實體裝置上，使用時必須觸碰確認。優先選 `ed25519-sk`；`ecdsa-sk` 只在裝置不支援 Ed25519 時才考慮。詳見〈近年重要變化〉的 [OpenSSH 8.2](#openssh-82--fidou2f-硬體金鑰支援2020)。
 
 ### mldsa44-ed25519（後量子，過渡期）
 
-OpenSSH 10.6（2026 年 10 月）起可用的混合式簽章，結合 ML-DSA-44 與 Ed25519，用來防禦未來量子電腦對簽章的威脅。需要 client 與 server 兩端都是 10.6 以上，也不支援 FIDO 硬體金鑰。建議與 Ed25519 並存，不要取代。詳見〈近年重要變化〉的 OpenSSH 10.4 / 10.6。
+OpenSSH 10.6（2026 年 10 月）起可用的混合式簽章，結合 [ML-DSA-44](https://csrc.nist.gov/pubs/fips/204/final) 與 Ed25519，用來防禦未來量子電腦對簽章的威脅。需要 client 與 server 兩端都是 10.6 以上，也不支援 FIDO 硬體金鑰。建議與 Ed25519 並存，不要取代。詳見〈近年重要變化〉的 [OpenSSH 10.4 / 10.6](#openssh-104--106--後量子簽章金鑰2026)。
 
 ### RSA
 
@@ -78,13 +78,13 @@ SSH 協定 version 2 使用的 RSA 演算法，相容性最佳，曾長期是 ss
 
 ### DSA（已停用）
 
-已被認為是不安全的演算法，不再建議使用。**OpenSSH 7.0（2015）起預設停用，10.0（2025 年 4 月）則完全移除 DSA 簽章演算法**。
+已被認為是不安全的演算法，不再建議使用。**[OpenSSH 7.0](https://www.openssh.com/txt/release-7.0)（2015）起預設停用，[10.0](https://www.openssh.com/txt/release-10.0)（2025 年 4 月）則完全移除 DSA 簽章演算法**。
 
 參考：[Digital Signature Algorithm](https://en.wikipedia.org/wiki/Digital_Signature_Algorithm)
 
 ### RSA1（已停用）
 
-SSH 協定 version 1 專用，僅在極老舊的系統上才會使用。**OpenSSH 7.6（2017）已完全移除 SSH v1 支援**，現在已無使用場景。
+SSH 協定 version 1 專用，僅在極老舊的系統上才會使用。**[OpenSSH 7.6](https://www.openssh.com/txt/release-7.6)（2017）已完全移除 SSH v1 支援**，現在已無使用場景。
 
 ## 分類
 
@@ -93,15 +93,15 @@ SSH 協定 version 1 專用，僅在極老舊的系統上才會使用。**OpenSS
 - **RSA**：基於大整數質因數分解的困難度，詳見 [practical difficulty](https://en.wikipedia.org/wiki/Integer_factorization#Difficulty_and_complexity)
 - **DSA**：基於有限域上的離散對數問題
 - **ECDSA、Ed25519**：基於橢圓曲線上的離散對數問題
-- **ML-DSA**：基於格（lattice）問題，`mldsa44-ed25519` 同時包含 Ed25519，因此兩種數學問題都要被攻破才會失效
+- **ML-DSA**：基於[格](https://en.wikipedia.org/wiki/Lattice-based_cryptography)（lattice）問題，`mldsa44-ed25519` 同時包含 Ed25519，因此兩種數學問題都要被攻破才會失效
 
-量子電腦方面，RSA、ECDSA、Ed25519 都會被 Shor 演算法破解，後量子（PQC）簽章就是為了這個問題而設計。
+量子電腦方面，RSA、ECDSA、Ed25519 都會被 Shor 演算法破解，[後量子（PQC）](https://en.wikipedia.org/wiki/Post-quantum_cryptography)簽章就是為了這個問題而設計。
 
 ## 近年重要變化
 
 ### OpenSSH 8.2 — FIDO/U2F 硬體金鑰支援（2020）
 
-新增兩種 key type，支援 FIDO/U2F 硬體安全金鑰（如 YubiKey）：
+[OpenSSH 8.2](https://www.openssh.com/txt/release-8.2) 新增兩種 key type，支援 FIDO/U2F 硬體安全金鑰（如 YubiKey）：
 
 - `sk-ecdsa-sha2-nistp256`：ECDSA + 硬體金鑰
 - `sk-ssh-ed25519`：Ed25519 + 硬體金鑰
@@ -116,7 +116,7 @@ ssh-keygen -t ed25519-sk
 
 ### OpenSSH 8.8 — 棄用 ssh-rsa 簽章（2021）
 
-**這是影響最大的變更。** OpenSSH 8.8 預設停用使用 SHA-1 的 `ssh-rsa` 簽章演算法，因為 SHA-1 已被證實可被碰撞攻擊破解。
+**這是影響最大的變更。** [OpenSSH 8.8](https://www.openssh.com/txt/release-8.8) 預設停用使用 [SHA-1](https://en.wikipedia.org/wiki/SHA-1) 的 `ssh-rsa` 簽章演算法，因為 SHA-1 已被證實可被碰撞攻擊破解。
 
 **影響範圍：**
 
@@ -126,7 +126,7 @@ ssh-keygen -t ed25519-sk
 **解法：**
 
 - 最佳方案：升級伺服器端 OpenSSH 並改用 Ed25519
-- 暫時方案：在 `~/.ssh/config` 中允許舊演算法
+- 暫時方案：在 [`~/.ssh/config`](https://man.openbsd.org/ssh_config.5) 中允許舊演算法
 
 ```ssh-config
 Host old-server
@@ -138,12 +138,12 @@ Host old-server
 
 ### OpenSSH 9.0 至 10.1 — 後量子金鑰交換（2022 至 2025）
 
-金鑰交換（KEX）要防的是「先存起來、以後再解密」（store now, decrypt later）：攻擊者現在錄下加密連線，等量子電腦出現再解密。這個威脅現在就在發生，所以 KEX 比簽章先換。依 [OpenSSH 官方說明](https://www.openssh.com/pq.html)，時間線如下：
+[金鑰交換（KEX）](https://en.wikipedia.org/wiki/Key_exchange)要防的是「先存起來、以後再解密」（[store now, decrypt later](https://en.wikipedia.org/wiki/Harvest_now,_decrypt_later)）：攻擊者現在錄下加密連線，等量子電腦出現再解密。這個威脅現在就在發生，所以 KEX 比簽章先換。依 [OpenSSH 官方說明](https://www.openssh.com/pq.html)，時間線如下：
 
-- **9.0（2022 年 4 月）**：預設使用混合式的 `sntrup761x25519-sha512`
-- **9.9（2024 年 9 月）**：新增 `mlkem768x25519-sha256`，基於 NIST 標準化的 [ML-KEM](https://csrc.nist.gov/pubs/fips/203/final)
-- **10.0（2025 年 4 月）**：`mlkem768x25519-sha256` 成為預設
-- **10.1 起**：連線若沒有用到後量子 KEX，ssh 會顯示警告
+- **[9.0](https://www.openssh.com/txt/release-9.0)（2022 年 4 月）**：預設使用混合式的 [`sntrup761x25519-sha512`](https://ntruprime.cr.yp.to/)
+- **[9.9](https://www.openssh.com/txt/release-9.9)（2024 年 9 月）**：新增 `mlkem768x25519-sha256`，基於 NIST 標準化的 [ML-KEM](https://csrc.nist.gov/pubs/fips/203/final)
+- **[10.0](https://www.openssh.com/txt/release-10.0)（2025 年 4 月）**：`mlkem768x25519-sha256` 成為預設
+- **[10.1 起](https://www.openssh.com/txt/release-10.1)**：連線若沒有用到後量子 KEX，ssh 會顯示警告
 
 這只影響連線時的金鑰交換，不影響 SSH key 的選擇。若想在碰到舊伺服器時直接失敗、而不是默默降級，可以在 `~/.ssh/config` 指定：
 
@@ -158,12 +158,12 @@ Host *
 ssh -v host 2>&1 | grep 'kex: algorithm'
 ```
 
-如果只是要消除警告，可用 `WarnWeakCrypto no-pq-kex` 針對特定主機關閉，不必放寬 KexAlgorithms。
+如果只是要消除警告，可用 [`WarnWeakCrypto no-pq-kex`](https://man.openbsd.org/ssh_config.5#WarnWeakCrypto) 針對特定主機關閉，不必放寬 [KexAlgorithms](https://man.openbsd.org/ssh_config.5#KexAlgorithms)。
 
 ### OpenSSH 10.4 / 10.6 — 後量子簽章金鑰（2026）
 
-- **10.4（2026 年 7 月）**：實驗性加入 `mldsa44-ed25519`，結合 ML-DSA-44 與 Ed25519 的混合式簽章，預設關閉
-- **10.6（2026 年 10 月 6 日）**：正式啟用 `ssh-mldsa44-ed25519`。演算法名稱拿掉了 `@openssh.com` 後綴，10.4、10.5 產生的實驗性金鑰必須重新產生
+- **[10.4](https://www.openssh.com/txt/release-10.4)（2026 年 7 月）**：實驗性加入 `mldsa44-ed25519`，結合 ML-DSA-44 與 Ed25519 的混合式簽章，預設關閉
+- **[10.6](https://www.openssh.com/txt/release-10.6)（2026 年 10 月 6 日）**：正式啟用 `ssh-mldsa44-ed25519`。演算法名稱拿掉了 `@openssh.com` 後綴，10.4、10.5 產生的實驗性金鑰必須重新產生
 
 產生金鑰前，先確認本機支援的名稱：
 
@@ -188,22 +188,22 @@ ssh-keygen -t mldsa44-ed25519 -C "your_email@example.com"
 
 - client 與 server 兩端都要 10.6 以上
 - 目前沒有 FIDO（`-sk`）版本，YubiKey 還不能存放後量子簽章金鑰
-- 標準仍在 IETF 草案階段，OpenSSH 實作的是 [draft-miller-sshm-mldsa44-ed25519-composite-sigs](https://datatracker.ietf.org/doc/draft-miller-sshm-mldsa44-ed25519-composite-sigs/)，工作群組草案為 [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)
+- 標準仍在 [IETF](https://www.ietf.org/) 草案階段，OpenSSH 實作的是 [draft-miller-sshm-mldsa44-ed25519-composite-sigs](https://datatracker.ietf.org/doc/draft-miller-sshm-mldsa44-ed25519-composite-sigs/)，工作群組草案為 [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)
 
 ## KEX 與簽章：Ed25519 現在還能用嗎？
 
 **現在繼續用 Ed25519 是合理的。** 簽章只在連線當下證明身分：攻擊者不能拿事後錄下的簽章去登入，也不能拿它回頭解密過去的連線。
 
-但它有期限。能破密的量子電腦出現後，Shor 演算法可以從公鑰直接算出私鑰，而公鑰本來就是公開的：主機公鑰在握手時以明文傳送，使用者公鑰也常放在 `github.com/<user>.keys`。
+但它有期限。能破密的量子電腦（cryptographically relevant quantum computer，簡稱 [CRQC](https://www.ncsc.gov.uk/whitepaper/next-steps-preparing-for-post-quantum-cryptography)）出現後，Shor 演算法可以從公鑰直接算出私鑰，而公鑰本來就是公開的：主機公鑰在握手時以明文傳送，使用者公鑰也常放在 `github.com/<user>.keys`。
 
-另外，後量子 KEX 擋不住主動攻擊。攻擊者偽造主機金鑰簽章做中間人時，可以分別跟兩端各做一次 ML-KEM，KEX 再強也沒用。所以簽章最後還是要換，只是可以等到量子電腦實用化之前換完。
+另外，後量子 KEX 擋不住主動攻擊。攻擊者偽造主機金鑰簽章做[中間人](https://en.wikipedia.org/wiki/Man-in-the-middle_attack)時，可以分別跟兩端各做一次 ML-KEM，KEX 再強也沒用。所以簽章最後還是要換，只是可以等到 CRQC 實用化之前換完。
 
-如果你用 SSH 憑證（CA），CA 金鑰應該優先換。
+如果你用 [SSH 憑證（CA）](https://man.openbsd.org/ssh-keygen.1#CERTIFICATES)，CA 金鑰應該優先換。
 
 ### 各平台版本現況（2026 年 12 月）
 
-- **macOS**：內建 `OpenSSH_10.5p1`，最多只有實驗版，現在不建議用它產生後量子金鑰，可改用 Homebrew 的 openssh
-- **Debian 13（trixie）**：stable 為 10.0p1，不支援；[trixie-backports](https://tracker.debian.org/pkg/openssh) 已有 10.6p2
+- **macOS**：內建 `OpenSSH_10.5p1`，最多只有實驗版，現在不建議用它產生後量子金鑰，可改用 [Homebrew](https://brew.sh/) 的 openssh
+- **[Debian](https://www.debian.org/) 13（trixie）**：stable 為 10.0p1，不支援；[trixie-backports](https://tracker.debian.org/pkg/openssh) 已有 10.6p2
 - **Debian testing / unstable**：已是 10.6p2
 
 ## 如何選擇
@@ -216,7 +216,7 @@ ssh-keygen -t mldsa44-ed25519 -C "your_email@example.com"
 ssh-keygen -t ed25519 -C "your_email@example.com"
 ```
 
-[GitHub](https://github.com/)、[GitLab](https://gitlab.com/) 及所有主流雲端服務皆已支援。這是目前的建議，等兩端都支援後量子簽章時，請改看下一節。
+[GitHub](https://github.com/)、[GitLab](https://gitlab.com/) 及所有主流雲端服務皆已支援。這是目前的建議，等兩端都支援後量子簽章時，請改看[下一節](#前瞻與過渡期)。
 
 ### 前瞻與過渡期
 
@@ -244,17 +244,17 @@ ssh-keygen -t ed25519-sk -C "your_email@example.com"
 
 ### 速查表
 
-不確定手上的 key 是哪種？見〈檢查現有的 key〉。
+不確定手上的 key 是哪種？見〈[檢查現有的 key](#檢查現有的-key)〉。
 
-| 演算法              | 推薦程度             | Key 長度              | 支援版本                     | 備註                      |
-| ------------------- | -------------------- | --------------------- | ---------------------------- | ------------------------- |
-| Ed25519             | 目前最推薦           | 256 bits（固定）      | OpenSSH 6.5+                 | 安全、快速、key 短        |
-| RSA                 | 次選                 | 3,072-4,096 bits      | 全版本                       | 相容性最佳                |
-| ECDSA               | 不建議               | 256/384/521 bits      | OpenSSH 5.7+                 | NIST 曲線有疑慮           |
-| Ed25519-SK          | 高安全               | 256 bits（固定）      | OpenSSH 8.2+                 | 需硬體金鑰                |
-| ML-DSA-44 + Ed25519 | 後量子（過渡期並存） | 公鑰 1,312 + 32 bytes | OpenSSH 10.6+（10.4 起實驗） | 兩端都要新版、不支援 FIDO |
-| DSA                 | 禁用                 | 1,024 bits（固定）    | 已移除                       | 7.0 預設停用、10.0 移除   |
-| RSA1                | 禁用                 | —                     | 已停止支援                   | SSH v1 已淘汰             |
+| 演算法                                              | 推薦程度             | Key 長度              | 支援版本                     | 備註                      |
+| --------------------------------------------------- | -------------------- | --------------------- | ---------------------------- | ------------------------- |
+| [Ed25519](#ed25519目前推薦)                         | 目前最推薦           | 256 bits（固定）      | OpenSSH 6.5+                 | 安全、快速、key 短        |
+| [RSA](#rsa)                                         | 次選                 | 3,072-4,096 bits      | 全版本                       | 相容性最佳                |
+| [ECDSA](#ecdsa)                                     | 不建議               | 256/384/521 bits      | OpenSSH 5.7+                 | NIST 曲線有疑慮           |
+| [Ed25519-SK](#ed25519-skecdsa-sk)                   | 高安全               | 256 bits（固定）      | OpenSSH 8.2+                 | 需硬體金鑰                |
+| [ML-DSA-44 + Ed25519](#mldsa44-ed25519後量子過渡期) | 後量子（過渡期並存） | 公鑰 1,312 + 32 bytes | OpenSSH 10.6+（10.4 起實驗） | 兩端都要新版、不支援 FIDO |
+| [DSA](#dsa已停用)                                   | 禁用                 | 1,024 bits（固定）    | 已移除                       | 7.0 預設停用、10.0 移除   |
+| [RSA1](#rsa1已停用)                                 | 禁用                 | —                     | 已停止支援                   | SSH v1 已淘汰             |
 
 ## 檢查現有的 key
 
@@ -276,15 +276,15 @@ ssh-keygen -l -f ~/.ssh/id_rsa.pub
 for f in ~/.ssh/*.pub; do ssh-keygen -l -f "$f"; done
 ```
 
-公鑰、私鑰都能查，直接查 `.pub` 最省事。查私鑰時 ssh-keygen 會先讀旁邊的 `.pub`；新版 OpenSSH 格式的私鑰裡本來就含公鑰，所以通常不需要 passphrase。只有舊式 PEM 格式、有加密、而且旁邊沒有 `.pub` 的私鑰，才會要求輸入 passphrase。
+公鑰、私鑰都能查，直接查 `.pub` 最省事。查私鑰時 ssh-keygen 會先讀旁邊的 `.pub`；新版 OpenSSH 格式的私鑰裡本來就含公鑰，所以通常不需要 passphrase。只有舊式 [PEM](https://en.wikipedia.org/wiki/Privacy-Enhanced_Mail) 格式、有加密、而且旁邊沒有 `.pub` 的私鑰，才會要求輸入 passphrase。
 
 ### 其他情境
 
-| 想查的對象             | 指令                                                                                         |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| ssh-agent 已載入的 key | `ssh-add -l`                                                                                 |
-| 遠端主機的 host key    | `ssh-keyscan -t rsa example.com 2>/dev/null \| ssh-keygen -l -f -`                           |
-| 用 OpenSSL 交叉確認    | `ssh-keygen -e -m PKCS8 -f ~/.ssh/id_rsa.pub \| openssl pkey -pubin -noout -text \| head -1` |
+| 想查的對象                                                    | 指令                                                                                         |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [ssh-agent](https://man.openbsd.org/ssh-agent.1) 已載入的 key | `ssh-add -l`                                                                                 |
+| 遠端主機的 host key                                           | `ssh-keyscan -t rsa example.com 2>/dev/null \| ssh-keygen -l -f -`                           |
+| 用 [OpenSSL](https://www.openssl.org/) 交叉確認               | `ssh-keygen -e -m PKCS8 -f ~/.ssh/id_rsa.pub \| openssl pkey -pubin -noout -text \| head -1` |
 
 OpenSSL 那行會輸出 `Public-Key: (3072 bit)`。要先用 `ssh-keygen -e -m PKCS8` 把 OpenSSH 的單行公鑰轉成 OpenSSL 能讀取的格式，再交給 `openssl pkey -pubin`。另外，openssl 也讀不了新版 OpenSSH 的私鑰格式（`-----BEGIN OPENSSH PRIVATE KEY-----`），需要轉換後才能使用。
 
@@ -300,5 +300,7 @@ OpenSSL 那行會輸出 `Public-Key: (3072 bit)`。要先用 `ssh-keygen -e -m P
 - [OpenSSH 9.5 Release Notes](https://www.openssh.com/txt/release-9.5)：ssh-keygen 預設改為 Ed25519
 - [OpenSSH 10.0 Release Notes](https://www.openssh.com/txt/release-10.0)：預設 mlkem768x25519-sha256、移除 DSA
 - [OpenSSH Post-Quantum Cryptography](https://www.openssh.com/pq.html)：後量子金鑰交換官方說明
+- NIST 後量子標準：[FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)（ML-KEM）、[FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)（ML-DSA）
+- [OpenSSH 10.4 Release Notes](https://www.openssh.com/txt/release-10.4)：首次實驗性加入 mldsa44-ed25519
 - [OpenSSH 10.6 Release Notes](https://www.openssh.com/txt/release-10.6)：正式啟用 ssh-mldsa44-ed25519
 - [Debian Package Tracker - openssh](https://tracker.debian.org/pkg/openssh)
