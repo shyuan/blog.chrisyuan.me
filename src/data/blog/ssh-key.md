@@ -1,8 +1,8 @@
 ---
-title: "選擇 SSH key 的加密演算法"
+title: "SSH key 演算法怎麼選：Ed25519、RSA 與 OpenSSH 10.6 後量子簽章"
 pubDatetime: 2020-01-06T08:08:25.000Z
 modDatetime: 2026-12-04T23:50:00Z
-slug: "ssh-key"
+slug: "ssh-key-algorithm-ed25519-rsa-post-quantum"
 tags:
   - ssh
   - cli
