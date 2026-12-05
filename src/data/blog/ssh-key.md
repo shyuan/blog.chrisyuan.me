@@ -9,7 +9,7 @@ tags:
 description: "比較 SSH key 的五種演算法（DSA、ECDSA、Ed25519、RSA、RSA1），整理 OpenSSH 8.8 棄用 ssh-rsa、10.0 移除 DSA，以及 10.6 的後量子簽章 mldsa44-ed25519。"
 ---
 
-在 [ssh-keygen](https://www.ssh.com/ssh/keygen/) 的 [man page](https://linux.die.net/man/1/ssh-keygen) 說明中有一個 `-t` 參數，可以設定要產生的 SSH key type。一般用途直接選 **Ed25519**；需要相容舊系統才用 RSA 4096 bits；DSA 已在 OpenSSH 10.0 移除。
+在 [ssh-keygen](https://www.ssh.com/ssh/keygen/) 的 [man page](https://linux.die.net/man/1/ssh-keygen) 說明中有一個 `-t` 參數，可以設定要產生的 SSH key type。一般用途直接選 **Ed25519**；需要相容舊系統才用 RSA 4,096 bits；DSA 已在 OpenSSH 10.0 移除。
 
 本文比較各種演算法的安全性與適用情境，整理 OpenSSH 近年的重要變化，包括 8.8 棄用 `ssh-rsa` 簽章、後量子金鑰交換，以及 10.6 起可用的後量子簽章金鑰。文末也說明如何檢查手上現有 key 的演算法與長度。
 
@@ -23,7 +23,7 @@ OpenSSH 10.6 的 `ssh-keygen -t` 可用的 key type 如下：
 ecdsa | ecdsa-sk | ed25519 | ed25519-sk | mldsa44-ed25519 | rsa
 ```
 
-`dsa` 與 `rsa1` 已不在清單內，指定 `-t dsa` 會得到 `unknown key type dsa`。以下依序說明各演算法。
+`dsa` 與 `rsa1` 已不在清單內，指定 `-t dsa` 會得到 `unknown key type dsa`。以下先依序說明 DSA、ECDSA、Ed25519、RSA 與 RSA1，FIDO 硬體金鑰（`-sk`）與後量子的 `mldsa44-ed25519` 留待後文〈近年重要變化〉說明。
 
 ### DSA
 
@@ -61,7 +61,7 @@ ecdsa | ecdsa-sk | ed25519 | ed25519-sk | mldsa44-ed25519 | rsa
 
 ### RSA
 
-SSH 協定 version 2 使用的 RSA 算法，相容性最佳，曾長期是 ssh-keygen 預設的 key type。[OpenSSH 9.5（2023）](https://www.openssh.com/txt/release-9.5)起，ssh-keygen 預設改為產生 Ed25519。
+SSH 協定 version 2 使用的 RSA 演算法，相容性最佳，曾長期是 ssh-keygen 預設的 key type。[OpenSSH 9.5（2023）](https://www.openssh.com/txt/release-9.5)起，ssh-keygen 預設改為產生 Ed25519。
 
 安全性取決於 key 長度，可用 `-b` 參數指定，範圍 1,024 ~ 16,384 bits：
 
@@ -119,18 +119,18 @@ ssh-keygen -t ed25519-sk
 
 ```ssh-config
 Host old-server
-    HostkeyAlgorithms +ssh-rsa
+    HostKeyAlgorithms +ssh-rsa
     PubkeyAcceptedAlgorithms +ssh-rsa
 ```
 
 注意：RSA key 本身沒有被棄用，只是簽章從 SHA-1（`ssh-rsa`）改為 SHA-256/512（`rsa-sha2-256`、`rsa-sha2-512`）。如果伺服器端支援 OpenSSH 7.2+，現有的 RSA key 仍可正常使用。
 
-### OpenSSH 9.0 / 9.9 / 10.0 — 後量子金鑰交換（2022 至 2025）
+### OpenSSH 9.0 至 10.1 — 後量子金鑰交換（2022 至 2025）
 
 金鑰交換（KEX）要防的是「先存起來、以後再解密」（store now, decrypt later）：攻擊者現在錄下加密連線，等量子電腦出現再解密。這個威脅現在就在發生，所以 KEX 比簽章先換。依 [OpenSSH 官方說明](https://www.openssh.com/pq.html)，時間線如下：
 
 - **9.0（2022 年 4 月）**：預設使用混合式的 `sntrup761x25519-sha512`
-- **9.9**：新增 `mlkem768x25519-sha256`，基於 NIST 標準化的 [ML-KEM](https://csrc.nist.gov/pubs/fips/203/final)
+- **9.9（2024 年 9 月）**：新增 `mlkem768x25519-sha256`，基於 NIST 標準化的 [ML-KEM](https://csrc.nist.gov/pubs/fips/203/final)
 - **10.0（2025 年 4 月）**：`mlkem768x25519-sha256` 成為預設
 - **10.1 起**：連線若沒有用到後量子 KEX，ssh 會顯示警告
 
@@ -169,7 +169,7 @@ ssh-keygen -t mldsa44-ed25519 -C "your_email@example.com"
 
 這裡的 `512` 不代表實際強度，不能拿來和 RSA 的位元數比較。
 
-版本低於 10.6 時，需要自行把演算法用 `+` 加進 `PubkeyAcceptedAlgorithms` 或 `HostKeyAlgorithms`。
+10.4、10.5 的實驗版需要自行把演算法用 `+` 加進 `PubkeyAcceptedAlgorithms` 或 `HostKeyAlgorithms`，且它的名稱仍帶 `@openssh.com` 後綴，和 10.6 的 `ssh-mldsa44-ed25519` 不相容，升級後要重新產生金鑰。10.4 以前完全沒有這個演算法，請先升級。
 
 採用混合式的理由是 ML-DSA 還很新：如果哪天它的安全性出問題，Ed25519 至少還能撐住。
 
@@ -177,7 +177,7 @@ ssh-keygen -t mldsa44-ed25519 -C "your_email@example.com"
 
 - client 與 server 兩端都要 10.6 以上
 - 目前沒有 FIDO（`-sk`）版本，YubiKey 還不能存放後量子簽章金鑰
-- 標準仍在 IETF 草案階段，如 [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)
+- 標準仍在 IETF 草案階段，OpenSSH 實作的是 [draft-miller-sshm-mldsa44-ed25519-composite-sigs](https://datatracker.ietf.org/doc/draft-miller-sshm-mldsa44-ed25519-composite-sigs/)，工作群組草案為 [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)
 
 ## KEX 與簽章：Ed25519 現在還能用嗎？
 
@@ -217,7 +217,7 @@ ssh-keygen -t mldsa44-ed25519 -C "your_email@example.com"
 
 ### 需要相容舊系統
 
-選用 **RSA 4096 bits**：
+選用 **RSA 4,096 bits**：
 
 ```bash
 ssh-keygen -t rsa -b 4096 -C "your_email@example.com"
@@ -275,7 +275,7 @@ for f in ~/.ssh/*.pub; do ssh-keygen -l -f "$f"; done
 | 遠端主機的 host key    | `ssh-keyscan -t rsa example.com 2>/dev/null \| ssh-keygen -l -f -`                           |
 | 用 OpenSSL 交叉確認    | `ssh-keygen -e -m PKCS8 -f ~/.ssh/id_rsa.pub \| openssl pkey -pubin -noout -text \| head -1` |
 
-OpenSSL 那行會輸出 `Public-Key: (3072 bit)`。要先轉格式，是因為 openssl 讀不了新版 OpenSSH 的私鑰格式（`-----BEGIN OPENSSH PRIVATE KEY-----`）。
+OpenSSL 那行會輸出 `Public-Key: (3072 bit)`。要先用 `ssh-keygen -e -m PKCS8` 把 OpenSSH 的單行公鑰轉成 OpenSSL 能讀取的格式，再交給 `openssl pkey -pubin`。另外，openssl 也讀不了新版 OpenSSH 的私鑰格式（`-----BEGIN OPENSSH PRIVATE KEY-----`），需要轉換後才能使用。
 
 **如果查出來是 RSA 2048 bits 以下，建議趁這次換掉**：一般用途直接改用 Ed25519；需要相容舊系統再用 `ssh-keygen -t rsa -b 4096`。
 
