@@ -1,7 +1,7 @@
 ---
 title: "SSH key 演算法怎麼選：Ed25519、RSA 與 OpenSSH 10.6 後量子簽章"
 pubDatetime: 2020-01-06T08:08:25.000Z
-modDatetime: 2026-12-06T07:20:00Z
+modDatetime: 2026-12-06T08:01:00Z
 slug: "ssh-key-algorithm-ed25519-rsa-post-quantum"
 tags:
   - ssh
@@ -58,11 +58,11 @@ SSH 協定 version 2 使用的 RSA 演算法，相容性最佳，曾長期是 ss
 安全性取決於 key 長度，可用 `-b` 參數指定，範圍 1,024 ~ 16,384 bits：
 
 - **1,024 bits**：已被證明安全性不足
-- **2,048 bits**：[OpenSSH 8.0](https://www.openssh.com/txt/release-8.0)（2019）以前的預設值，目前仍安全但建議升級
-- **3,072 bits**：8.0 起的預設值，也是 NIST 建議的最低安全長度
+- **2,048 bits**：[OpenSSH 8.0](https://www.openssh.com/txt/release-8.0)（2019）以前的預設值，NIST 認可到 2030 年，目前仍安全但建議升級
+- **3,072 bits**：8.0 起的預設值，對應 128 位元安全強度，NIST 要求 2031 年起新的保護至少要有這個強度
 - **4,096 bits**：推薦用於高安全需求場景
 
-參考：[RSA cryptosystem](https://en.wikipedia.org/wiki/RSA_%28cryptosystem%29)
+參考：[RSA cryptosystem](https://en.wikipedia.org/wiki/RSA_%28cryptosystem%29)、[NIST SP 800-57 Part 1 Rev. 5](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r5.pdf)（Table 2、Table 4）
 
 ### ECDSA
 
@@ -202,11 +202,15 @@ ssh-keygen -t mldsa44-ed25519 -C "your_email@example.com"
 - 新增 `mldsa87-p384`：ML-DSA-87 與 ECDSA P-384 的混合式簽章，依 [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/) 的 -01 版草案，演算法名稱為 `ssh-mldsa87-p384`。commit 訊息註明尚未預設啟用（[fc6f265302](https://github.com/openssh/openssh-portable/commit/fc6f265302)）
 - 新增 `ecdsa384-sk`：支援 ES384 的 FIDO 金鑰，commit 訊息註明已用 YubiKey 與修改過的 OpenSK 測試（[67e5abf85f](https://github.com/openssh/openssh-portable/commit/67e5abf85f)）
 
+12 月 2 日，NSA 發出[新聞稿](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)，並公布建議文件〈[Immediate Actions to Push Toward Post-Quantum](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)〉，要求盤點時標記「P-384 或 P-521 以外的橢圓曲線（用於 ECDH、ECDSA）與 EdDSA」（據 [CSO 報導](https://www.csoonline.com/article/4256210/nsa-urges-immediate-post-quantum-shift-after-ai-labs-report-cryptography-breakthroughs.html)引述）。[Gizmodo](https://gizmodo.com/nsa-urges-immediate-encryption-upgrades-following-discoveries-by-ai-companies-2000848325) 指出，這些是 CNSA 1.0 與 2.0 都未核准的演算法，文件沒有說它們已被破解。
+
+密碼學家 Filippo Valsorda 的解讀是，這份清單實際上涵蓋 P-256、X25519 與 Ed25519，所以 AI 公司通報的可能是這些曲線在傳統電腦上的攻擊（據 CSO 轉述）。NSA 沒有證實。[CISA、NSA 與 ONCD 的聯合聲明](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities)只說 AI 公司通報了影響部分現行密碼學的發現，目前評估不構成立即且廣泛的威脅；12 月 5 日 [Anthropic 與 OpenAI 的聯合聲明](https://www.anthropic.com/news/joint-statement-cryptography)同樣沒有指明演算法。OpenSSH 的 commit 沒有說明改預設為 P-384 是否與此有關。
+
 **對選 key 的影響：**
 
 - 已釋出的版本不變：不帶 `-t` 的 `ssh-keygen` 在 9.5 到 10.6p2 仍然產生 Ed25519
 - 明確指定 `-t` 的指令不受影響。新版釋出後，不帶 `-t` 的指令會因 OpenSSH 版本不同而產生不同類型的 key，腳本和文件建議一律寫明 `-t`
-- commit 訊息沒有說明改預設的理由，正式的 release notes 出來之前不宜推測。ECDSA 的取捨見〈[ECDSA](#ecdsa)〉，本文的建議在那之前維持不變
+- commit 訊息沒有說明改預設的理由，正式的 release notes 出來之前不宜推測。ECDSA 的取捨見〈[ECDSA](#ecdsa)〉。目前沒有官方說法指出 Ed25519 已被破解，本文的建議在 release notes 與 NSA 的進一步說明出來之前維持不變
 
 ## KEX 與簽章：Ed25519 現在還能用嗎？
 
@@ -323,5 +327,6 @@ OpenSSL 那行會輸出 `Public-Key: (3072 bit)`。要先用 `ssh-keygen -e -m P
 - NIST 後量子標準：[FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)（ML-KEM）、[FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)（ML-DSA）
 - [OpenSSH 10.4 Release Notes](https://www.openssh.com/txt/release-10.4)：首次實驗性加入 mldsa44-ed25519
 - [OpenSSH 10.6 Release Notes](https://www.openssh.com/txt/release-10.6)：正式啟用 ssh-mldsa44-ed25519
+- 2026 年 12 月 AI 與密碼學公告：[NSA〈Immediate Actions to Push Toward Post-Quantum〉](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)、[NSA 新聞稿](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)（12 月 2 日）、[CISA、NSA 與 ONCD 聯合聲明](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities)（2026 年 12 月 2 日）、[Anthropic 與 OpenAI 聯合聲明](https://www.anthropic.com/news/joint-statement-cryptography)（2026 年 12 月 5 日）
 - [openssh-portable commit 5b63da24d3](https://github.com/openssh/openssh-portable/commit/5b63da24d3)：開發版將 ssh-keygen 預設改為 ECDSA NISTP384（尚未釋出）
 - [Debian Package Tracker - openssh](https://tracker.debian.org/pkg/openssh)
