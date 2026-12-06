@@ -1,7 +1,7 @@
 ---
 title: "SSH key 演算法怎麼選：Ed25519、RSA 與 OpenSSH 10.6 後量子簽章"
 pubDatetime: 2020-01-06T08:08:25.000Z
-modDatetime: 2026-12-04T23:50:00Z
+modDatetime: 2026-12-06T07:20:00Z
 slug: "ssh-key-algorithm-ed25519-rsa-post-quantum"
 tags:
   - ssh
@@ -9,7 +9,7 @@ tags:
 description: "比較 SSH key 的五種演算法（DSA、ECDSA、Ed25519、RSA、RSA1），整理 OpenSSH 8.8 棄用 ssh-rsa、10.0 移除 DSA，以及 10.6 的後量子簽章 mldsa44-ed25519。"
 ---
 
-在 [ssh-keygen](https://www.ssh.com/ssh/keygen/) 的 [man page](https://man.openbsd.org/ssh-keygen.1) 說明中有一個 `-t` 參數，可以設定要產生的 SSH key type。目前一般用途選 **Ed25519**；需要相容舊系統才用 RSA 4,096 bits；DSA 已在 OpenSSH 10.0 移除。但單獨使用 Ed25519 不會是長期答案：它和 RSA、ECDSA 一樣擋不住[量子電腦](https://en.wikipedia.org/wiki/Quantum_computing)，OpenSSH 10.6 已開始提供與它混合使用的[後量子簽章](#mldsa44-ed25519後量子過渡期)。
+在 [ssh-keygen](https://www.ssh.com/ssh/keygen/) 的 [man page](https://man.openbsd.org/ssh-keygen.1) 說明中有一個 `-t` 參數，可以設定要產生的 SSH key type。目前一般用途選 **Ed25519**；需要相容舊系統才用 RSA 4,096 bits；DSA 已在 OpenSSH 10.0 移除。但單獨使用 Ed25519 不會是長期答案：它和 RSA、ECDSA 一樣擋不住[量子電腦](https://en.wikipedia.org/wiki/Quantum_computing)，OpenSSH 10.6 已開始提供與它混合使用的[後量子簽章](#mldsa44-ed25519後量子過渡期)。另外，OpenSSH 開發版在 2026 年 12 月把 ssh-keygen 的預設 key type 改成 [ECDSA P-384](#openssh-開發版--ssh-keygen-預設改為-ecdsa-p-384尚未釋出)，但目前沒有正式版帶這個預設，最新的 10.6p2 仍然是 Ed25519。
 
 本文比較各種演算法的安全性與適用情境，整理 [OpenSSH](https://www.openssh.com/) 近年的[重要變化](#近年重要變化)，包括 [8.8 棄用 `ssh-rsa` 簽章](#openssh-88--棄用-ssh-rsa-簽章2021)、[後量子金鑰交換](#openssh-90-至-101--後量子金鑰交換2022-至-2025)，以及 10.6 起可用的[後量子簽章金鑰](#openssh-104--106--後量子簽章金鑰2026)。文末也說明如何[檢查手上現有 key](#檢查現有的-key) 的演算法與長度。
 
@@ -73,6 +73,8 @@ SSH 協定 version 2 使用的 RSA 演算法，相容性最佳，曾長期是 ss
 - ECDSA 使用的橢圓曲線由 [NIST](https://www.nist.gov/) 選定，有被 [NSA](https://www.nsa.gov/) 植入後門的疑慮
 - 規格複雜，技術上不容易被正確完整實作
 - 上述疑慮在 [libssh curve25519 introduction](https://git.libssh.org/projects/libssh.git/tree/doc/curve25519-sha256@libssh.org.txt#n4) 中有詳細說明
+
+**預設值的變動：** OpenSSH 開發版已把 `ssh-keygen` 的預設 key type 改為 ECDSA P-384，還沒有正式版採用，詳見〈近年重要變化〉的 [OpenSSH 開發版](#openssh-開發版--ssh-keygen-預設改為-ecdsa-p-384尚未釋出)。
 
 參考：[Elliptic Curve Digital Signature Algorithm](https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm)
 
@@ -190,6 +192,22 @@ ssh-keygen -t mldsa44-ed25519 -C "your_email@example.com"
 - 目前沒有 FIDO（`-sk`）版本，YubiKey 還不能存放後量子簽章金鑰
 - 標準仍在 [IETF](https://www.ietf.org/) 草案階段，OpenSSH 實作的是 [draft-miller-sshm-mldsa44-ed25519-composite-sigs](https://datatracker.ietf.org/doc/draft-miller-sshm-mldsa44-ed25519-composite-sigs/)，工作群組草案為 [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/)
 
+### OpenSSH 開發版 — ssh-keygen 預設改為 ECDSA P-384（尚未釋出）
+
+2026 年 12 月 3 日，OpenSSH 開發版（[openssh-portable](https://github.com/openssh/openssh-portable) master）的 [commit 5b63da24d3](https://github.com/openssh/openssh-portable/commit/5b63da24d3) 把沒有指定 `-t` 時 `ssh-keygen` 產生的 key type 從 Ed25519 改成 ECDSA NIST P-384（`-b 384`）。這個變更還沒有出現在任何正式版，截至 2026 年 12 月 6 日，最新的 [10.6p2](https://www.openssh.com/txt/release-10.6p2)（2026 年 11 月 5 日）仍然預設 Ed25519。
+
+12 月 3 日到 5 日之間還有幾項相關變更，同樣只在開發版：
+
+- 預設簽章演算法的偏好順序改了：ML-DSA-44 與 Ed25519 的混合式排第一，ECDSA NIST P-384 排第二，單純的 Ed25519 排在這兩者之後（[0b47a8f613](https://github.com/openssh/openssh-portable/commit/0b47a8f613)、[310181f853](https://github.com/openssh/openssh-portable/commit/310181f853)）
+- 新增 `mldsa87-p384`：ML-DSA-87 與 ECDSA P-384 的混合式簽章，依 [draft-ietf-sshm-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-sshm-composite-sigs/) 的 -01 版草案，演算法名稱為 `ssh-mldsa87-p384`。commit 訊息註明尚未預設啟用（[fc6f265302](https://github.com/openssh/openssh-portable/commit/fc6f265302)）
+- 新增 `ecdsa384-sk`：支援 ES384 的 FIDO 金鑰，commit 訊息註明已用 YubiKey 與修改過的 OpenSK 測試（[67e5abf85f](https://github.com/openssh/openssh-portable/commit/67e5abf85f)）
+
+**對選 key 的影響：**
+
+- 已釋出的版本不變：不帶 `-t` 的 `ssh-keygen` 在 9.5 到 10.6p2 仍然產生 Ed25519
+- 明確指定 `-t` 的指令不受影響。新版釋出後，不帶 `-t` 的指令會因 OpenSSH 版本不同而產生不同類型的 key，腳本和文件建議一律寫明 `-t`
+- commit 訊息沒有說明改預設的理由，正式的 release notes 出來之前不宜推測。ECDSA 的取捨見〈[ECDSA](#ecdsa)〉，本文的建議在那之前維持不變
+
 ## KEX 與簽章：Ed25519 現在還能用嗎？
 
 **現在繼續用 Ed25519 是合理的。** 簽章只在連線當下證明身分：攻擊者不能拿事後錄下的簽章去登入，也不能拿它回頭解密過去的連線。
@@ -203,7 +221,7 @@ ssh-keygen -t mldsa44-ed25519 -C "your_email@example.com"
 ### 各平台版本現況（2026 年 12 月）
 
 - **macOS**：內建 `OpenSSH_10.5p1`，最多只有實驗版，現在不建議用它產生後量子金鑰，可改用 [Homebrew](https://brew.sh/) 的 openssh
-- **[Debian](https://www.debian.org/) 13（trixie）**：stable 為 10.0p1，不支援；[trixie-backports](https://tracker.debian.org/pkg/openssh) 已有 10.6p2
+- **[Debian](https://www.debian.org/) 13（trixie）**：stable 為 10.0p1，不支援；[trixie-backports](https://tracker.debian.org/pkg/openssh) 已有 10.6p2，加入 backports 來源後用 `apt install -t trixie-backports openssh-client` 安裝，伺服器端則把 `openssh-client` 換成 `openssh-server`
 - **Debian testing / unstable**：已是 10.6p2
 
 ## 如何選擇
@@ -217,6 +235,8 @@ ssh-keygen -t ed25519 -C "your_email@example.com"
 ```
 
 [GitHub](https://github.com/)、[GitLab](https://gitlab.com/) 及所有主流雲端服務皆已支援。這是目前的建議，等兩端都支援後量子簽章時，請改看[下一節](#前瞻與過渡期)。
+
+指令一律寫明 `-t`：開發版已把預設改成 ECDSA P-384，不帶 `-t` 的 `ssh-keygen` 在不同 OpenSSH 版本會產生不同類型的 key，詳見〈近年重要變化〉的 [OpenSSH 開發版](#openssh-開發版--ssh-keygen-預設改為-ecdsa-p-384尚未釋出)。
 
 ### 前瞻與過渡期
 
@@ -246,15 +266,15 @@ ssh-keygen -t ed25519-sk -C "your_email@example.com"
 
 不確定手上的 key 是哪種？見〈[檢查現有的 key](#檢查現有的-key)〉。
 
-| 演算法                                              | 推薦程度             | Key 長度              | 支援版本                     | 備註                      |
-| --------------------------------------------------- | -------------------- | --------------------- | ---------------------------- | ------------------------- |
-| [Ed25519](#ed25519目前推薦)                         | 目前最推薦           | 256 bits（固定）      | OpenSSH 6.5+                 | 安全、快速、key 短        |
-| [RSA](#rsa)                                         | 次選                 | 3,072-4,096 bits      | 全版本                       | 相容性最佳                |
-| [ECDSA](#ecdsa)                                     | 不建議               | 256/384/521 bits      | OpenSSH 5.7+                 | NIST 曲線有疑慮           |
-| [Ed25519-SK](#ed25519-skecdsa-sk)                   | 高安全               | 256 bits（固定）      | OpenSSH 8.2+                 | 需硬體金鑰                |
-| [ML-DSA-44 + Ed25519](#mldsa44-ed25519後量子過渡期) | 後量子（過渡期並存） | 公鑰 1,312 + 32 bytes | OpenSSH 10.6+（10.4 起實驗） | 兩端都要新版、不支援 FIDO |
-| [DSA](#dsa已停用)                                   | 禁用                 | 1,024 bits（固定）    | 已移除                       | 7.0 預設停用、10.0 移除   |
-| [RSA1](#rsa1已停用)                                 | 禁用                 | —                     | 已停止支援                   | SSH v1 已淘汰             |
+| 演算法                                              | 推薦程度             | Key 長度              | 支援版本                     | 備註                                          |
+| --------------------------------------------------- | -------------------- | --------------------- | ---------------------------- | --------------------------------------------- |
+| [Ed25519](#ed25519目前推薦)                         | 目前最推薦           | 256 bits（固定）      | OpenSSH 6.5+                 | 安全、快速、key 短                            |
+| [RSA](#rsa)                                         | 次選                 | 3,072-4,096 bits      | 全版本                       | 相容性最佳                                    |
+| [ECDSA](#ecdsa)                                     | 不建議               | 256/384/521 bits      | OpenSSH 5.7+                 | NIST 曲線有疑慮，開發版預設 P-384（尚未釋出） |
+| [Ed25519-SK](#ed25519-skecdsa-sk)                   | 高安全               | 256 bits（固定）      | OpenSSH 8.2+                 | 需硬體金鑰                                    |
+| [ML-DSA-44 + Ed25519](#mldsa44-ed25519後量子過渡期) | 後量子（過渡期並存） | 公鑰 1,312 + 32 bytes | OpenSSH 10.6+（10.4 起實驗） | 兩端都要新版、不支援 FIDO                     |
+| [DSA](#dsa已停用)                                   | 禁用                 | 1,024 bits（固定）    | 已移除                       | 7.0 預設停用、10.0 移除                       |
+| [RSA1](#rsa1已停用)                                 | 禁用                 | —                     | 已停止支援                   | SSH v1 已淘汰                                 |
 
 ## 檢查現有的 key
 
@@ -303,4 +323,5 @@ OpenSSL 那行會輸出 `Public-Key: (3072 bit)`。要先用 `ssh-keygen -e -m P
 - NIST 後量子標準：[FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)（ML-KEM）、[FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)（ML-DSA）
 - [OpenSSH 10.4 Release Notes](https://www.openssh.com/txt/release-10.4)：首次實驗性加入 mldsa44-ed25519
 - [OpenSSH 10.6 Release Notes](https://www.openssh.com/txt/release-10.6)：正式啟用 ssh-mldsa44-ed25519
+- [openssh-portable commit 5b63da24d3](https://github.com/openssh/openssh-portable/commit/5b63da24d3)：開發版將 ssh-keygen 預設改為 ECDSA NISTP384（尚未釋出）
 - [Debian Package Tracker - openssh](https://tracker.debian.org/pkg/openssh)
