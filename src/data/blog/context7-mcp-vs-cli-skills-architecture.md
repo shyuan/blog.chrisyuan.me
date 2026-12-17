@@ -125,7 +125,7 @@ MCP 這一層的長連線、session 與 timeout 行為，連官方自己的 host
 | **MCP** | `context7-mcp` | `context7-mcp.md` | MCP 工具          |
 | **CLI** | `find-docs`    | `context7-cli.md` | `ctx7` shell 指令 |
 
-那第三個 `context7-cli` skill 呢？它不是查文件用的，而是一個涵蓋整支 CLI 的操作手冊（docs 查詢、setup 設定等），定位在不同層級。
+那第三個 `context7-cli` skill 呢？它不是查文件用的，而是整支 CLI 的操作手冊，涵蓋查文件與設定 Context7 MCP 兩件事，定位在不同層級。
 
 更有意思的是 **skill 與 rule 的關係**。對照之下會發現，rule 的內文幾乎就是對應 skill 的濃縮版，連那句招牌指令都一字不差：
 
@@ -133,12 +133,12 @@ MCP 這一層的長連線、session 與 timeout 行為，連官方自己的 host
 
 差別只在**投遞機制與常駐成本**：
 
-- **Rule** 永遠常駐在 context 裡（Cursor 用 `alwaysApply: true`，Claude Code 放進 `CLAUDE.md`），負責確保 agent「一定會想到」要用 Context7。
-- **Skill** 走 progressive disclosure，平時只載入一兩行 description，被觸發才載入全文（`find-docs` 有 155 行），負責提供「真的要用時」的操作細節。
+- **Rule** 永遠常駐在 context 裡（Cursor 用 `alwaysApply: true`，Claude Code 由 `ctx7 setup` 寫成 `.claude/rules/context7.md`，手動設定則可放進 `CLAUDE.md`），負責確保 agent「一定會想到」要用 Context7。
+- **Skill** 走 progressive disclosure，平時只載入一兩行 description，被觸發才載入全文（`find-docs` 目前有 166 行），負責提供「真的要用時」的操作細節。
 
 為什麼要兩套並存？答案藏在一個 commit message 裡（#2320）：「install rules alongside skills... **for better trigger rates**」。**skill 的自動觸發不夠可靠**，所以加一條 always-on 的 rule 當觸發保險絲。Rule 管「觸發」，Skill 管「執行」，分工明確。
 
-至於官方給 Claude Code 的 **plugin**，現在的組成相當精簡。2026-09-28 的 commit（#3252，標題是「match the official plugin and drop the API key header」）刪掉了 `docs-researcher` agent 與 `/context7:docs` 指令。目前 `plugins/claude/context7/` 只剩一份 `.mcp.json`，指向 hosted MCP（`https://mcp.context7.com/mcp`），認證走 OAuth，不讀 `CONTEXT7_API_KEY`。整條仍然是 MCP 派，完全不碰 CLI。
+至於官方給 Claude Code 的 **plugin**，現在的組成相當精簡。2026-09-28 的 commit（#3252，標題是「match the official plugin and drop the API key header」）刪掉了 `docs-researcher` agent 與 `/context7:docs` 指令。目前 `plugins/claude/context7/` 除了 plugin manifest 與 README，只剩一份 `.mcp.json`，指向 hosted MCP（`https://mcp.context7.com/mcp`），認證走 OAuth，不讀 `CONTEXT7_API_KEY`。整條仍然是 MCP 派，完全不碰 CLI。
 
 ## research mode：因 timeout 被移除的功能
 
@@ -164,7 +164,7 @@ research mode 移除後，我原本以為 Context7 會把「重」的功能收�
 
 2026-11-09 起，MCP 與 CLI 同時加入查原始碼的能力（#3594）：MCP 的 `query-code` 工具與 `ctx7 code` 指令，在 11-17 又拆成 `grep-code`、`glob-code`、`read-code`、`find-symbol` 四個工具（#3839）。12 月再加上 `diff-code`／`ctx7 diff`（比較兩個 git tag 之間的原始碼）、`find-calls`、`analyze-impact` 等。`ctx7 get-upgrade-guide` 也和 MCP 的同名工具對應（11-12，#3780）。
 
-這批功能是 opt-in 的：預設的 MCP 只列出 `resolve-library-id` 與 `query-docs`，要在 dashboard 開啟或用 `--experimental` 才會看到 code tools。
+這批功能是 opt-in 的：預設的 MCP 只列出 `resolve-library-id` 與 `query-docs`，要在 dashboard 的 Settings 開啟，或在 stdio 加 `--experimental`、HTTP 在網址加 `?experimental=1`，才會看到 code tools。
 
 它們同樣是長任務，因為要先替 repo 建索引。這次的處理方式是用 MCP 的 task：索引還沒好時，工具回傳一個 task，agent 稍後再來取結果（#3944）。
 
