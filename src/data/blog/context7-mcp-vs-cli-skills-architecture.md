@@ -88,7 +88,7 @@ CLI 是什麼時候出現的？再翻 git log，`ctx7` CLI 的第一個 commit �
 
 後來那個「管理 Skills」的原始定位也被收掉了。2026-10-16 的 commit（#3425）移除了 `ctx7 skills` 與 `ctx7 generate` 等 Skill Hub 指令，CLI 從此不再管 skill 的搜尋與生成，只負責查文件與 `setup`／`remove`。`ctx7 setup` 仍會安裝 `find-docs` 與 `context7-mcp` 兩個 skill，但改成直接從 GitHub 下載，不再經過 Skill Hub API（#3344）。
 
-## 為什麼要分兩條路：MCP 的落地摩擦
+### 為什麼要分兩條路：MCP 的落地摩擦
 
 那為什麼要多開一條 CLI 的路？把 MCP 套件的 CHANGELOG 攤開看，幾乎每一版都在補同一類坑，動機就浮出來了：
 
@@ -140,7 +140,9 @@ MCP 這一層的長連線、session 與 timeout 行為，連官方自己的 host
 
 至於官方給 Claude Code 的 **plugin**，現在的組成相當精簡。2026-09-28 的 commit（#3252，標題是「match the official plugin and drop the API key header」）刪掉了 `docs-researcher` agent 與 `/context7:docs` 指令。目前 `plugins/claude/context7/` 除了 plugin manifest 與 README，只剩一份 `.mcp.json`，指向 hosted MCP（`https://mcp.context7.com/mcp`），認證走 OAuth，不讀 `CONTEXT7_API_KEY`。整條仍然是 MCP 派，完全不碰 CLI。
 
-## research mode：因 timeout 被移除的功能
+## research mode 移除之後：兩條路一起長功能
+
+### research mode：因 timeout 被移除的功能
 
 考古過程中最讓我玩味的，是一個叫 **research mode** 的功能的生死。
 
@@ -156,11 +158,9 @@ MCP 這一層的長連線、session 與 timeout 行為，連官方自己的 host
 
 名稱上要留意：2026 年 10 月底 MCP 多了一個 `--research-preview` 旗標，和被移除的 research mode 無關。它是後面要談的 code tools 的開關，11 月中改名為 `--experimental`，舊名只留作隱藏別名。
 
-## 5 月之後：兩條路一起長功能
+### 重功能回來了，長任務改用 MCP task
 
 research mode 移除後，我原本以為 Context7 會把「重」的功能收回去。實際上相反：6 月到 12 月，兩條路都在變大，而且是同步的。
-
-### 重功能回來了，長任務改用 MCP task
 
 2026-11-09 起，MCP 與 CLI 同時加入查原始碼的能力（#3594）：MCP 的 `query-code` 工具與 `ctx7 code` 指令，在 11-17 又拆成 `grep-code`、`glob-code`、`read-code`、`find-symbol` 四個工具（#3839）。12 月再加上 `diff-code`／`ctx7 diff`（比較兩個 git tag 之間的原始碼）、`find-calls`、`analyze-impact` 等。`ctx7 get-upgrade-guide` 也和 MCP 的同名工具對應（11-12，#3780）。
 
