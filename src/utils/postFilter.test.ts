@@ -27,8 +27,19 @@ const makeEntry = (opts: {
   } as unknown as Entry;
 };
 
-beforeEach(() => setSystemTime(new Date(NOW)));
-afterEach(() => setSystemTime()); // reset to the real clock
+// bun test sets import.meta.env.DEV to true, which bypasses the schedule. Force
+// it off so the cases below exercise the production behavior.
+const env = (import.meta as unknown as { env: Record<string, unknown> }).env;
+const originalDev = env.DEV;
+
+beforeEach(() => {
+  setSystemTime(new Date(NOW));
+  env.DEV = false;
+});
+afterEach(() => {
+  setSystemTime(); // reset to the real clock
+  env.DEV = originalDev;
+});
 
 describe("postFilter — core unhappy-path behavior (production config, DEV off)", () => {
   it("hides a draft even if it was published long ago", () => {
@@ -85,24 +96,7 @@ describe("postFilter — the DEV override branch", () => {
   // behavior (DEV off) is covered above — which matters most per the skill's
   // "test the as-deployed configuration" principle.
   it("DEV=true makes a far-future, normally-hidden post visible", () => {
-    const env = (import.meta as unknown as { env: Record<string, unknown> })
-      .env;
-    const had = "DEV" in env;
-    const original = env.DEV;
-    try {
-      env.DEV = true;
-      // guard: the override is actually in effect. Assert truthiness, not
-      // `=== true`: under bun, import.meta.env is an alias of process.env, and
-      // bun 1.4 coerces assigned values to strings (Node semantics), so this
-      // reads back as "true". postFilter only uses the value in a boolean OR,
-      // so truthy is exactly what matters.
-      expect(env.DEV).toBeTruthy();
-      expect(postFilter(makeEntry({ offsetMs: 10 * MARGIN }))).toBe(true);
-    } finally {
-      // Restore exactly: delete the key if it never existed, so we don't leave
-      // a truthy residue for any test added after this block in the same file.
-      if (had) env.DEV = original;
-      else delete env.DEV;
-    }
+    env.DEV = true;
+    expect(postFilter(makeEntry({ offsetMs: 10 * MARGIN }))).toBe(true);
   });
 });
