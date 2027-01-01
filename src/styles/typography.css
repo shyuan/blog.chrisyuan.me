@@ -120,6 +120,15 @@
 
   /* ===== Mermaid Diagrams ===== */
   .mermaid-diagram {
+    --pele-bg: var(--background);
+    --pele-fg: var(--foreground);
+    --pele-muted: var(--foreground);
+    --pele-line: var(--border);
+    --pele-surface: var(--muted);
+    --pele-surface-alt: var(--muted);
+    --pele-border: var(--border);
+    --pele-accent: var(--accent);
+    --pele-font: var(--font-app);
     @apply my-6 flex justify-center rounded-md border-2 border-accent/50 bg-muted/40 p-4;
   }
   .mermaid-diagram svg {
