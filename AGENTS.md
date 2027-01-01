@@ -82,7 +82,7 @@
 - **Integrations**: `sitemap`, `mdx`, `partytown`（Google Analytics）
 - **Tailwind**: 透過 `@tailwindcss/vite` 作為 Vite plugin 載入（非 `@astrojs/tailwind`）
 - **Markdown processor**: 以 `markdown.processor: unified({ remarkPlugins, rehypePlugins })`（`@astrojs/markdown-remark`）走 unified 流程，因為依賴自製 remark/rehype 外掛；`shikiConfig` 留在 `markdown` 頂層
-- **Mermaid**: `beautiful-mermaid` 透過自製 remark plugin（`src/utils/remark-mermaid.ts`）在 build 時將 `` ```mermaid `` code block 渲染為 SVG
+- **Mermaid**: [`pele`](https://github.com/obsidianmd/pele)（MIT、零 runtime 依賴、支援 Mermaid 12.1.0 的所有圖表類型）透過自製 remark plugin（`src/utils/remark-mermaid.ts`）在 build 時將 `` ```mermaid `` code block 渲染為 SVG。原用 `beautiful-mermaid`，因停止維護於 #73 換掉。改 plugin 或升級 pele 後，須刪除 `node_modules/.astro/data-store.json`（不是專案根目錄的 `.astro/`）才會重新渲染
 - **Shiki**: 雙主題 `github-light` / `github-dark`，搭配 `@shikijs/transformers` 提供 diff、highlight、fileName 等功能。注意：`@shikijs/transformers` 的 `@shikijs/types` 版本必須與 Astro 內建 `shiki` 的 `@shikijs/types` 版本完全一致（目前皆為 4.4.3），否則 `astro check` 會報 `ShikiTransformer` 型別不相容錯誤。因此 `@shikijs/transformers` 須釘版（不能用 `^`），且不能領先 Astro 內建的 shiki 版本。Astro 只宣告 `shiki: ^4.0.2`，實際解析版本由 `bun.lock` 決定；要升 transformers 前先確認 `node_modules/shiki/package.json` 與 `node_modules/@shikijs/types/package.json` 的版本，兩者對齊後才改 `package.json`
 - **字型**: 使用 Astro fonts API（Astro 6+ 穩定功能），透過 `fontProviders.google()` 載入 Fira Code
 - **輸出模式**: `static`（預設）
@@ -392,7 +392,7 @@ bun run lint:desc --strict   # 有違規就 exit 1
 8. **OG 圖片**: 支援動態產生，使用 satori + @resvg/resvg-js，字型預載至 temp file 避免重複解析（詳見下方 OG 圖片架構）
 9. **CJK 間距**: `text-autospace: no-autospace`（防止瀏覽器自動加間距破壞 monospace 對齊），改由 AutoCorrect 在 `.md` 原始碼層級處理。lint-staged 會在 commit `.md` 時自動 `autocorrect --fix`
 10. **AutoCorrect 設定**: `.autocorrectrc` 僅啟用 `space-word` 規則，其餘（fullwidth、spellcheck 等）皆關閉。行內停用：`<!-- autocorrect-disable -->` / `<!-- autocorrect-enable -->`
-11. **Mermaid 圖表**: 在 Markdown 中使用 `` ```mermaid `` code block，build 時由 `beautiful-mermaid` 渲染為 inline SVG。支援 flowchart、sequence、state、class、ER、XY chart。SVG 使用 CSS 變數（`var(--background)` 等），dark/light 主題自動適配。樣式與 code block 一致（`border-2 border-accent/50`、`bg-muted/40`）
+11. **Mermaid 圖表**: 在 Markdown 中使用 `` ```mermaid `` code block，build 時由 `pele` 渲染為 inline SVG，支援 Mermaid 12.1.0 內建的所有圖表類型。顏色與字型由 `.mermaid-diagram` 設定的 `--pele-*` CSS 變數（在 `src/styles/typography.css` 對應到 `--background`／`--foreground`／`--accent` 等）決定，dark/light 主題自動適配，不需重新渲染。樣式與 code block 一致（`border-2 border-accent/50`、`bg-muted/40`）
 
 ## OG 圖片架構
 
